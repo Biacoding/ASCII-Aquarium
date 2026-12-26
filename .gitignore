@@ -1,0 +1,12 @@
+.venv/
+.platformio/
+.pio/
+backup/
+.build.log
+.preview/
+__pycache__/
+.env
+.env.*
+secrets.h
+*.local.ini
+*.local.json
