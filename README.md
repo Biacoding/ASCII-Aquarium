@@ -1,3 +1,46 @@
+# Cyber Aquarium 2.0 · 微型水草生态缸
+
+蓝红半月斗鱼在水草间巡游、上浮吐泡、追逐下沉的饲料。红樱花虾沿石头和底砂爬行，捡食残饵，受惊时弓身弹开。这个分支基于 POWER-PILL 的 ASCII Aquarium v2.39，使用同一套 C++ 代码驱动桌面预览和 ESP32。
+
+![40 mm 棱镜模式的桌面预览](assets/preview.png)
+
+## 操作与设备
+
+- 标准 CYD ESP32-2432S028R，4 MB Flash，ILI9341 横屏 320×240，XPT2046 触控。
+- 40 mm 棱镜居中放置。显示区为 216×216 像素，左上角坐标为 (52, 12)，四周留黑。
+- 在方形区域中点击投食。点击方形区域左上角可调节游速和气泡。点击 × 或菜单外的水域关闭菜单。
+- 以下开发步骤使用本分支的 PlatformIO 工程。文末上游网页安装器提供的是原作者的 ASCII 版本。
+
+## Windows 开发与预览
+
+使用带 Tk 的 Python 3.12、Git、PowerShell 7，以及 VS Code 或 Cursor。在短路径下打开项目根目录，首次运行需要联网下载依赖。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install platformio==6.2.0 ziglang==0.13.0
+.\.venv\Scripts\pio.exe run -e cyd
+.\Preview.cmd
+```
+
+首次编译会安装 TFT_eSPI，桌面版使用该库的字形和颜色定义。后续双击 Preview.cmd 即可启动。保存源码后会自动重编译，按 F5 可手动重载。调试启动问题可在终端运行 `.\.venv\Scripts\python.exe preview/run.py` 查看输出。
+
+在编辑器中按 Ctrl+Shift+B 仅编译 ESP32 固件，输出为 `.pio/build/cyd/firmware.bin`。串口和硬件仅用于实机验证。模拟器不模拟 SD、网络、持久化、背光和芯片性能。
+
+## 生态模拟与验证
+
+- `src/fish_motion.h` 与 `src/fish_behavior.h` 处理姿态、追食、呼吸和自主活动。鱼食独立下落，只有张嘴且接触时才被鱼吃掉。
+- `src/feeding.h` 定义沉降、水流和底床高度。底床也为虾提供行走路径。
+- `src/betta.h` 串联环境、虾、水草和鱼体渲染。每帧只更新一次状态，分条绘制时复用同一姿态。
+- `assets/` 中的 PNG 是原始素材。更换同构图的素材后使用 `pwsh -File assets/pack.ps1` 重新生成纹理头文件。纹理头文件已随仓库提交。
+
+执行 `.\.venv\Scripts\python.exe preview/check.py` 运行无窗口回归测试，覆盖三档速度、菜单、食物轨迹和吞食、底栖捡食、受惊逃离、水草扰动及棱镜黑边。
+
+ESP32 编译基准为 Arduino-ESP32 3.3.8、默认分区、应用 1,235,780 / 1,310,720 字节，静态 RAM 63,360 / 327,680 字节。画布等动态内存另计。实际帧率、触摸精度和光学成像需要实机测量。
+
+---
+
+## 上游项目说明
+
 ## Meet the ASCII Aquarium ><(((°> 
 <table>
   <tr>
