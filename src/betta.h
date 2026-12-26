@@ -83,8 +83,10 @@ static void updateEcosystem(float dt) {
 }
 
 static void drawBetta(TFT_eSprite& s) {
+  bool hiding = shrimpAction==ShrimpAction::Hide;
+  if (hiding) drawShrimp(s);
   drawPlants(s,false);
-  drawShrimp(s);
+  if (!hiding) drawShrimp(s);
   drawBettaBody(s);
   drawFood(s);
   drawPlants(s,true);

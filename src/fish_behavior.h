@@ -47,6 +47,7 @@ static void chooseActivity() {
     else if (roll<74) activity = Activity::Explore;
     else if (roll<90) activity = Activity::Play;
     else activity = Activity::Dart;
+    if (activity==Activity::Play) exhale();
     activityTime = activity==Activity::Dart ? 1.4f : frand(3,7);
   }
   goalLevel = activity==Activity::Explore ? 151 : frand(85,134);
@@ -70,6 +71,12 @@ static void idleSwim(float dt, float t) {
   if (activity==Activity::Play) {
     level += 19*sinf(t*2.1f);
     pace = 1.1f + 0.7f*sinf(t*2.8f);
+    for (const auto& pearl: pearls) {
+      if (pearl.speed<=0 || fabsf(pearl.x-mouthPosition().x)>30) continue;
+      level = max(tankTop+48.0f,pearl.y+12);
+      pace *= 0.42f;
+      break;
+    }
   }
   if (inspect) {
     level = shrimpY-19;
@@ -106,5 +113,6 @@ static void idleSwim(float dt, float t) {
     exhale();
     bubbleDue = frand(12,29);
   }
-  if (clearance<=60) beginBettaTurn(nullptr);
+  if (clearance<=60 && !inspect) beginBettaTurn(nullptr);
+  bettaX = clampVal(bettaX,tankLeft+53.0f,tankRight-53.0f);
 }

@@ -33,15 +33,19 @@ static void drawBettaBody(TFT_eSprite& s) {
   const float cy = bettaY + turnRise*arc;
   const float cx = bettaX + bettaFacing*turnAdvance*bend;
   static BettaSection spine[120];
+  const float pectoral = 0.13f*sinf(finPhase*2.4f);
+  const float gill = 0.75f*sinf(finPhase*1.7f+feedingPause*8);
+  float upper = 0, lower = 0;
   float offset = 0;
   for (int u=0; u<120; ++u) {
     float along = (u-60)/60.0f;
     float tail = max(0.0f,(92-u)/92.0f);
     // Ease the bend in and out so the fins don't snap at the two tangents.
     float angle = PI*(phase + bend*bend*along*0.25f);
-    offset += bodyScale*cosf(angle);
+    offset += bend>0 ? bodyScale*cosf(angle) : bodyScale;
     spine[u].x = offset;
-    spine[u].depth = angle>PI/2 ? -sinf(angle) : sinf(angle);
+    spine[u].depth = bend>0 ? sinf(angle) : 0;
+    if (angle>PI/2) spine[u].depth *= -1;
     // Reveal the far cheek only while the snout is facing the viewer.
     spine[u].farSide = clampVal((fabsf(spine[u].depth)-0.78f)/0.20f,0.0f,1.0f);
     spine[u].finSweep = bend*bend*tail*tail*10.0f;
@@ -49,14 +53,16 @@ static void drawBettaBody(TFT_eSprite& s) {
                        : trunkPitch+(tailPitch-trunkPitch)*(60-u)/60.0f;
     spine[u].lift = tilt*(u-60) + tail*tail*(sinf(finPhase-tail*4.6f)*3.6f+waterForce)
                   + bend*bend*along*turnRise*0.27f;
+    upper = min(upper,spine[u].lift);
+    lower = max(lower,spine[u].lift);
     spine[u].flutter = tail*sinf(finPhase*1.35f-u*0.105f)*2.5f;
   }
   const float pivot = spine[60].x;
   for (auto& section : spine) section.x -= pivot;
 
   static BettaSample row[tankSize];
-  int top = max(tankTop,int(cy)-82);
-  int bottom = min(tankBottom,int(cy)+83);
+  int top = max(tankTop,int(cy+(upper-46)*bodyScale));
+  int bottom = min(tankBottom,int(cy+(lower+46)*bodyScale)+1);
   if (stripRenderActive) {
     top = max(top,stripRenderY);
     bottom = min(bottom,stripRenderY+mainCanvasRenderHeight);
@@ -65,16 +71,16 @@ static void drawBettaBody(TFT_eSprite& s) {
     memset(row,0,sizeof(row));
     const float y = (py-cy)/bodyScale;
     const float edge = max(0.0f,(fabsf(y)-9.0f)/31.0f);
-    const float curl = sinf(y*0.098f+phase*PI);
+    const float curl = bend>0 ? sinf(y*0.098f+phase*PI) : 0;
     for (int u=0; u<120; ++u) {
       const auto& section = spine[u];
       float localY = (y-section.lift-edge*section.flutter)*(1+0.22f*bend*bend*edge);
       float v = 40+localY;
       if (v<=-1 || v>=80) continue;
       if (u>=80 && u<=97 && v>34 && v<48)
-        v += (u-97)*0.13f*sinf(finPhase*2.4f);
+        v += (u-97)*pectoral;
       if (u>96 && u<105 && v>25 && v<45)
-        v += 0.75f*sinf(finPhase*1.7f+feedingPause*8);
+        v += gill;
       if (u>=113 && v>34) v -= jaw*(u-113)*0.54f;
       if (v<=-1 || v>=80) continue;
       int lo = int(floorf(v));
@@ -87,10 +93,13 @@ static void drawBettaBody(TFT_eSprite& s) {
 
       if (u>=114 && localY>=-6 && localY<-6+jaw*(u-113)*0.54f)
         color = RGB565(48,13,27);
-      float longitudinal = (u-86)/33.0f;
-      float vertical = (localY+7)/10.5f;
-      float radius2 = 1-longitudinal*longitudinal-vertical*vertical;
-      float thickness = radius2>0 ? 9.0f*sqrtf(radius2)*fabsf(section.depth) : 0;
+      float thickness = 0;
+      if (bend>0 && u>53) {
+        float longitudinal = (u-86)/33.0f;
+        float vertical = (localY+7)/10.5f;
+        float radius2 = 1-longitudinal*longitudinal-vertical*vertical;
+        if (radius2>0) thickness = 9.0f*sqrtf(radius2)*fabsf(section.depth);
+      }
       float center = section.x + section.finSweep*curl;
       float cheek = section.depth>=0 ? -thickness : thickness;
       for (int side=0; side<2; ++side) {
@@ -122,7 +131,9 @@ static void drawBettaBody(TFT_eSprite& s) {
       if (!row[i].weight) continue;
       int x = tankLeft+i;
       uint16_t water = row[i].weight<256 ? s.readPixel(x,py) : 0;
-      s.drawPixel(x,py,row[i].resolve(water));
+      uint16_t ink = row[i].resolve(water);
+      if (depth>0.05f) ink = blendBetta(ink,RGB565(10,55,49),255-int(depth*46));
+      s.drawPixel(x,py,ink);
     }
   }
 }

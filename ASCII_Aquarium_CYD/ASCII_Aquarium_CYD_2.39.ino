@@ -3255,6 +3255,7 @@ void drawCachedTopGradientBackground(TFT_eSprite& s, BackgroundStyle style, uint
 }
 
 void allocateGradientBandCache() {
+  if (BETTA_MODE) return;
   size_t pixelCount = (size_t)SCREEN_W * (size_t)BACKGROUND_GRADIENT_H;
   gradientBandCache = (uint16_t*)malloc(pixelCount * sizeof(uint16_t));
   invalidateBackgroundGradientCache();

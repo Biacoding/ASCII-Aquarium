@@ -16,6 +16,19 @@ static void startHop(bool escape) {
   float distance = escape ? frand(34,57) : frand(21,35);
   int direction = escape ? -shrimpFacing : shrimpFacing;
   hopEnd = clampVal(hopStart+direction*distance,tankLeft+18.0f,tankRight-18.0f);
+  if (escape) {
+    // Land near a stem on the escape side, within one tail flick.
+    float best = 36;
+    for (const auto& stem: stems) {
+      float cover = tankLeft+stem.root;
+      float travel = direction*(cover-hopStart);
+      float cost = fabsf(cover-hopEnd);
+      if (travel>=17 && travel<=72 && cost<best) {
+        best = cost;
+        hopEnd = cover;
+      }
+    }
+  }
   setShrimpAction(escape ? ShrimpAction::Escape : ShrimpAction::Swim,escape ? 0.82f : 1.35f);
 }
 
@@ -59,6 +72,7 @@ static void updateShrimp(float dt) {
     return;
   }
 
+  if (shrimpAction==ShrimpAction::Graze && shrimpTimer>0) return;
   Flake* meal = shrimpMeal();
   if (meal) {
     shrimpGoal = meal->x;

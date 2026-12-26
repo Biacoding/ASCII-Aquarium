@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 import time
 import tkinter as tk
@@ -36,11 +35,11 @@ def signature():
     return tuple((p, p.stat().st_mtime_ns if p.exists() else 0) for p in sorted(files))
 
 
-def compile_sketch(target, log):
+def compile_sketch(target, log, entry="preview/desktop.cpp"):
     sources = [str(p) for p in (ROOT / "src").rglob("*.cpp") if p.name != "main.cpp"]
     args = [str(PYTHON), "-m", "ziglang", "c++", "-std=c++17", "-nostdlib++",
             "-fno-exceptions", "-fno-threadsafe-statics", "-O2", "-I.preview",
-            "-Iinclude", "-Isrc", "-I" + str(TFT), "preview/desktop.cpp",
+            "-Iinclude", "-Isrc", "-I" + str(TFT), entry,
             *sources, "-o", str(target)]
     with log.open("wb") as output:
         return subprocess.Popen(args, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
