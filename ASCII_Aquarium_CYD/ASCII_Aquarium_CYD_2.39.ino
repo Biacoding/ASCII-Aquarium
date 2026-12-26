@@ -649,7 +649,10 @@ static const unsigned long BACKGROUND_RAINBOW_CYCLE_MS = 120000UL;
 static const unsigned long BACKGROUND_RAINBOW_UPDATE_MS = 1000UL;
 
 // ------------------------------ Objects --------------------------------------
+static constexpr bool BETTA_MODE = true;
 struct Flake {
+  float vx, terminalSpeed, restTime;
+  bool resting;
   bool active;
   float x, y;
   float vy;
@@ -3879,10 +3882,13 @@ void noteFeedPelletSpawned() {
 void spawnFlake(float x, float y) {
   for (int i = 0; i < MAX_FLAKES; i++) {
     if (!flakes[i].active) {
+      flakes[i] = {};
       flakes[i].active = true;
       flakes[i].x = x;
       flakes[i].y = y;
       flakes[i].vy = frand(22.0f, 48.0f);
+      flakes[i].terminalSpeed = frand(6,12);
+      if (BETTA_MODE) flakes[i].vy = 1;
       flakes[i].color = randomFoodColor();
       noteFeedPelletSpawned();
       return;
@@ -4448,7 +4454,7 @@ void startAutoFeedSprinkle(unsigned long now) {
   if (autoFeedSprinkleIntervalMs < 120UL) autoFeedSprinkleIntervalMs = 120UL;
 }
 
-static constexpr bool BETTA_MODE = true;
+
 // 2.8-inch 4:3 LCD, ~0.178 mm per pixel. Allow clearance around the 40 mm prism.
 static constexpr int tankSize = 216;
 static constexpr int tankLeft = (SCREEN_W - tankSize) / 2;

@@ -60,98 +60,8 @@ static void handleBettaTap(int x, int y) {
   else if (v>=40) bettaBubbles = !bettaBubbles;
 }
 
-static float bettaX = SCREEN_W/2, bettaY = SCREEN_H/2;
-static int bettaFacing = 1;
-static float turnRemaining = 0;
-static float turnDuration = 1.6f;
-static float turnRise = 0;
-static float turnAdvance = 0;
-static float finPhase = 0;
-static float finRate = 3.4f;
-static float feedingPause = 0;
-static float glideSpeed = 12;
-static float verticalSpeed = 0;
-
-static void beginBettaTurn(const Flake* food) {
-  turnDuration = food ? 1.22f : 1.94f - 0.16f*bettaSpeed;
-  turnRemaining = turnDuration;
-  float rise = food ? food->y-bettaY : (bettaY<SCREEN_H/2 ? 17.0f : -17.0f);
-  turnRise = clampVal(bettaY+clampVal(rise,-19.0f,19.0f),tankTop+49.0f,tankBottom-49.0f)-bettaY;
-  float clearance = bettaFacing>0 ? tankRight-bettaX : bettaX-tankLeft;
-  // Match the arc's initial tangent to the actual incoming speed.
-  turnAdvance = min(clearance-60.0f, glideSpeed*turnDuration/float(PI));
-  glideSpeed = turnAdvance*float(PI)/turnDuration;
-}
-
-static void updateBetta(float dt) {
-  const float t = aquariumTimeSec();
-  Flake* target = nullptr;
-  float nearest = 1000000;
-  for (auto& food : flakes) {
-    if (!food.active) continue;
-    food.y = min(food.y + dt * 9, tankBottom - 4.0f);
-    float dx = food.x - bettaX, dy = food.y - bettaY;
-    float distance = dx*dx + dy*dy;
-    if (distance < nearest) {
-      nearest = distance;
-      target = &food;
-    }
-  }
-
-  float rate = target ? 5.4f : 2.5f + cruiseSpeed[bettaSpeed]*0.06f;
-  finRate += (rate-finRate)*dt*4.0f;
-  finPhase += dt*finRate;
-  if (turnRemaining > 0) {
-    turnRemaining = max(0.0f, turnRemaining-dt);
-    if (turnRemaining == 0) {
-      bettaY += turnRise;
-      bettaFacing *= -1;
-      verticalSpeed = 0;
-    }
-    return;
-  }
-  if (feedingPause > 0) {
-    feedingPause -= dt;
-    return;
-  }
-  const float minX = tankLeft+62, maxX = tankRight-62;
-  if (!target) {
-    float clearance = bettaFacing>0 ? maxX-bettaX : bettaX-minX;
-    float approach = clampVal((clearance-12)/20.0f,0.0f,1.0f);
-    float glide = 0.89f + 0.24f*sinf(t*1.45f);
-    float desired = cruiseSpeed[bettaSpeed]*glide*(0.64f+0.36f*approach);
-    glideSpeed += (desired-glideSpeed)*dt*3.0f;
-    bettaX += bettaFacing*dt*glideSpeed;
-    float level = 109 + 16*sinf(t*0.55f) + 5*sinf(t*1.24f);
-    float drift = clampVal((level-bettaY)*1.5f,-22.0f,22.0f);
-    verticalSpeed += (drift*approach-verticalSpeed)*dt*4.0f;
-    bettaY += verticalSpeed*dt;
-    if ((bettaFacing>0 && bettaX>=maxX-12) || (bettaFacing<0 && bettaX<=minX+12))
-      beginBettaTurn(nullptr);
-    return;
-  }
-  if ((target->x-bettaX)*bettaFacing < -8) {
-    beginBettaTurn(target);
-    return;
-  }
-  float dx = target->x - (bettaX + bettaFacing*58);
-  float dy = target->y - (bettaY - 6);
-  glideSpeed += (min(54.0f, fabsf(dx)*4.0f)-glideSpeed)*dt*7.0f;
-  verticalSpeed += (clampVal(dy*4.0f,-54.0f,54.0f)-verticalSpeed)*dt*7.0f;
-  float step = glideSpeed*dt;
-  bettaX = clampVal(bettaX+clampVal(dx,-step,step),minX,maxX);
-  bettaY = clampVal(bettaY+verticalSpeed*dt,tankTop+48.0f,tankBottom-48.0f);
-  if (fabsf(dx)<62 && fabsf(dy)<60) {
-    target->x -= dx*dt*4;
-    target->y -= dy*dt*4;
-    if (fabsf(dx)<5 && fabsf(dy)<5) {
-      target->active = false;
-      feedingPause = 0.42f;
-      glideSpeed = 0;
-      verticalSpeed = 0;
-    }
-  }
-}
+#include "feeding.h"
+#include "fish_motion.h"
 
 static void drawPlantedTank(TFT_eSprite& s, float t) {
   static_assert(tankSize == 216, "Repack the planted tank texture at the selected size");
@@ -222,13 +132,15 @@ static void drawBettaBody(TFT_eSprite& s) {
     float tail = max(0.0f,(92-u)/92.0f);
     // Ease the bend in and out so the fins don't snap at the two tangents.
     float angle = PI*(phase + bend*bend*along*0.25f);
-    offset += cosf(angle);
+    offset += bodyScale*cosf(angle);
     spine[u].x = offset;
     spine[u].depth = angle>PI/2 ? -sinf(angle) : sinf(angle);
     // Reveal the far cheek only while the snout is facing the viewer.
     spine[u].farSide = clampVal((fabsf(spine[u].depth)-0.78f)/0.20f,0.0f,1.0f);
     spine[u].finSweep = bend*bend*tail*tail*10.0f;
-    spine[u].lift = tail*tail*sinf(finPhase-tail*4.6f)*3.6f
+    float tilt = u>=60 ? trunkPitch+(headPitch-trunkPitch)*min(1.0f,(u-60)/48.0f)
+                       : trunkPitch+(tailPitch-trunkPitch)*(60-u)/60.0f;
+    spine[u].lift = tilt*(u-60) + tail*tail*(sinf(finPhase-tail*4.6f)*3.6f+waterForce)
                   + bend*bend*along*turnRise*0.27f;
     spine[u].flutter = tail*sinf(finPhase*1.35f-u*0.105f)*2.5f;
   }
@@ -236,21 +148,27 @@ static void drawBettaBody(TFT_eSprite& s) {
   for (auto& section : spine) section.x -= pivot;
 
   static BettaSample row[tankSize];
-  int top = max(tankTop,int(cy)-47);
-  int bottom = min(tankBottom,int(cy)+48);
+  int top = max(tankTop,int(cy)-82);
+  int bottom = min(tankBottom,int(cy)+83);
   if (stripRenderActive) {
     top = max(top,stripRenderY);
     bottom = min(bottom,stripRenderY+mainCanvasRenderHeight);
   }
   for (int py=top; py<bottom; ++py) {
     memset(row,0,sizeof(row));
-    const float y = py-cy;
+    const float y = (py-cy)/bodyScale;
     const float edge = max(0.0f,(fabsf(y)-9.0f)/31.0f);
     const float curl = sinf(y*0.098f+phase*PI);
     for (int u=0; u<120; ++u) {
       const auto& section = spine[u];
       float localY = (y-section.lift-edge*section.flutter)*(1+0.22f*bend*bend*edge);
       float v = 40+localY;
+      if (v<=-1 || v>=80) continue;
+      if (u>=80 && u<=97 && v>34 && v<48)
+        v += (u-97)*0.13f*sinf(finPhase*2.4f);
+      if (u>96 && u<105 && v>25 && v<45)
+        v += 0.75f*sinf(finPhase*1.7f+feedingPause*8);
+      if (u>=113 && v>34) v -= jaw*(u-113)*0.54f;
       if (v<=-1 || v>=80) continue;
       int lo = int(floorf(v));
       int frac = int((v-lo)*256);
@@ -260,6 +178,8 @@ static void drawBettaBody(TFT_eSprite& s) {
       uint16_t color = a0 ? bettaPixels[lo][u] : bettaPixels[lo+1][u];
       if (a0 && a1) color = blendBetta(bettaPixels[lo+1][u],color,a1*255/(a0+a1));
 
+      if (u>=114 && localY>=-6 && localY<-6+jaw*(u-113)*0.54f)
+        color = RGB565(48,13,27);
       float longitudinal = (u-86)/33.0f;
       float vertical = (localY+7)/10.5f;
       float radius2 = 1-longitudinal*longitudinal-vertical*vertical;
@@ -302,7 +222,5 @@ static void drawBettaBody(TFT_eSprite& s) {
 
 static void drawBetta(TFT_eSprite& s) {
   drawBettaBody(s);
-  for (auto& food : flakes) {
-    if (food.active) s.fillRoundRect(int(food.x)-2,int(food.y)-2,5,5,2,RGB565(255,210,124));
-  }
+  drawFood(s);
 }
