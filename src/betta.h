@@ -74,14 +74,17 @@ static uint16_t blendBetta(uint16_t fg, uint16_t bg, int alpha) {
 #include "environment.h"
 #include "fish_render.h"
 #include "aquatic_plants.h"
+#include "shrimp.h"
 
 static void updateEcosystem(float dt) {
   updateBetta(dt);
   updatePlants(dt);
+  updateShrimp(dt);
 }
 
 static void drawBetta(TFT_eSprite& s) {
   drawPlants(s,false);
+  drawShrimp(s);
   drawBettaBody(s);
   drawFood(s);
   drawPlants(s,true);

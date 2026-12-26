@@ -39,4 +39,5 @@ try {
     Write-Texture planted 216 216 $false
     Write-Texture betta 120 80 $true
     Write-Texture plant 48 94 $true
+    Write-Texture shrimp 26 13 $true
 } finally { $writer.Dispose() }
