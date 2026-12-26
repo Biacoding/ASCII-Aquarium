@@ -63,27 +63,6 @@ static void handleBettaTap(int x, int y) {
 #include "feeding.h"
 #include "fish_motion.h"
 
-static void drawPlantedTank(TFT_eSprite& s, float t) {
-  static_assert(tankSize == 216, "Repack the planted tank texture at the selected size");
-  s.fillSprite(TFT_BLACK);
-  int start = stripRenderActive ? max(tankTop, stripRenderY) : tankTop;
-  int end = stripRenderActive ? min(tankBottom, stripRenderY+mainCanvasRenderHeight) : tankBottom;
-  for (int y=start; y<end; ++y) {
-    int row = y-tankTop;
-    // A small rolling refraction confined to the surface reflections.
-    int shift = row<17 ? int(roundf((17-row)*0.12f*sinf(t*1.8f+row*0.63f))) : 0;
-    for (int x=0; x<tankSize; ++x)
-      s.drawPixel(tankLeft+x, y, plantedPixels[row][clampVal(x+shift,0,tankSize-1)]);
-  }
-  if (!bettaBubbles) return;
-  for (const auto& b: pearls) {
-    if (b.speed<=0) continue;
-    int x=int(b.x), y=int(b.y);
-    if (b.speed>20) s.drawRoundRect(x-1,y-1,4,4,2,RGB565(65,134,138));
-    s.drawPixel(x,y-1,RGB565(195,242,239));
-  }
-}
-
 static uint16_t blendBetta(uint16_t fg, uint16_t bg, int alpha) {
   int inv = 255-alpha;
   int r = ((fg>>11)*alpha + (bg>>11)*inv + 127)/255;
@@ -92,135 +71,18 @@ static uint16_t blendBetta(uint16_t fg, uint16_t bg, int alpha) {
   return (r<<11) | (g<<5) | b;
 }
 
-// Project a curved spine from tail to snout. Each section has a local
-// heading, so the head can already face back while the tail is still trailing.
-struct BettaSection {
-  float x, lift, flutter, depth, finSweep, farSide;
-};
+#include "environment.h"
+#include "fish_render.h"
+#include "aquatic_plants.h"
 
-// One scanline of fractional pixel coverage. A fish moving less than a pixel
-// per frame should still move visibly, especially around the eye and fin tips.
-struct BettaSample {
-  uint16_t r, g, b, weight;
-
-  void add(uint16_t color, int w) {
-    r += (color>>11)*w;
-    g += ((color>>5)&63)*w;
-    b += (color&31)*w;
-    weight += w;
-  }
-
-  uint16_t resolve(uint16_t water) const {
-    int total = max(256,int(weight));
-    int rest = total-weight;
-    return (((r+(water>>11)*rest+total/2)/total)<<11)
-         | (((g+((water>>5)&63)*rest+total/2)/total)<<5)
-         | ((b+(water&31)*rest+total/2)/total);
-  }
-};
-
-static void drawBettaBody(TFT_eSprite& s) {
-  const float phase = turnRemaining>0 ? 1-turnRemaining/turnDuration : 0;
-  const float bend = sinf(PI*phase);
-  const float arc = 0.5f-0.5f*cosf(PI*phase);
-  const float cy = bettaY + turnRise*arc;
-  const float cx = bettaX + bettaFacing*turnAdvance*bend;
-  static BettaSection spine[120];
-  float offset = 0;
-  for (int u=0; u<120; ++u) {
-    float along = (u-60)/60.0f;
-    float tail = max(0.0f,(92-u)/92.0f);
-    // Ease the bend in and out so the fins don't snap at the two tangents.
-    float angle = PI*(phase + bend*bend*along*0.25f);
-    offset += bodyScale*cosf(angle);
-    spine[u].x = offset;
-    spine[u].depth = angle>PI/2 ? -sinf(angle) : sinf(angle);
-    // Reveal the far cheek only while the snout is facing the viewer.
-    spine[u].farSide = clampVal((fabsf(spine[u].depth)-0.78f)/0.20f,0.0f,1.0f);
-    spine[u].finSweep = bend*bend*tail*tail*10.0f;
-    float tilt = u>=60 ? trunkPitch+(headPitch-trunkPitch)*min(1.0f,(u-60)/48.0f)
-                       : trunkPitch+(tailPitch-trunkPitch)*(60-u)/60.0f;
-    spine[u].lift = tilt*(u-60) + tail*tail*(sinf(finPhase-tail*4.6f)*3.6f+waterForce)
-                  + bend*bend*along*turnRise*0.27f;
-    spine[u].flutter = tail*sinf(finPhase*1.35f-u*0.105f)*2.5f;
-  }
-  const float pivot = spine[60].x;
-  for (auto& section : spine) section.x -= pivot;
-
-  static BettaSample row[tankSize];
-  int top = max(tankTop,int(cy)-82);
-  int bottom = min(tankBottom,int(cy)+83);
-  if (stripRenderActive) {
-    top = max(top,stripRenderY);
-    bottom = min(bottom,stripRenderY+mainCanvasRenderHeight);
-  }
-  for (int py=top; py<bottom; ++py) {
-    memset(row,0,sizeof(row));
-    const float y = (py-cy)/bodyScale;
-    const float edge = max(0.0f,(fabsf(y)-9.0f)/31.0f);
-    const float curl = sinf(y*0.098f+phase*PI);
-    for (int u=0; u<120; ++u) {
-      const auto& section = spine[u];
-      float localY = (y-section.lift-edge*section.flutter)*(1+0.22f*bend*bend*edge);
-      float v = 40+localY;
-      if (v<=-1 || v>=80) continue;
-      if (u>=80 && u<=97 && v>34 && v<48)
-        v += (u-97)*0.13f*sinf(finPhase*2.4f);
-      if (u>96 && u<105 && v>25 && v<45)
-        v += 0.75f*sinf(finPhase*1.7f+feedingPause*8);
-      if (u>=113 && v>34) v -= jaw*(u-113)*0.54f;
-      if (v<=-1 || v>=80) continue;
-      int lo = int(floorf(v));
-      int frac = int((v-lo)*256);
-      int a0 = lo>=0 ? (bettaAlpha[lo][u]*(256-frac)+127)/255 : 0;
-      int a1 = lo<79 ? (bettaAlpha[lo+1][u]*frac+127)/255 : 0;
-      if (a0+a1<3) continue;
-      uint16_t color = a0 ? bettaPixels[lo][u] : bettaPixels[lo+1][u];
-      if (a0 && a1) color = blendBetta(bettaPixels[lo+1][u],color,a1*255/(a0+a1));
-
-      if (u>=114 && localY>=-6 && localY<-6+jaw*(u-113)*0.54f)
-        color = RGB565(48,13,27);
-      float longitudinal = (u-86)/33.0f;
-      float vertical = (localY+7)/10.5f;
-      float radius2 = 1-longitudinal*longitudinal-vertical*vertical;
-      float thickness = radius2>0 ? 9.0f*sqrtf(radius2)*fabsf(section.depth) : 0;
-      float center = section.x + section.finSweep*curl;
-      float cheek = section.depth>=0 ? -thickness : thickness;
-      for (int side=0; side<2; ++side) {
-        int coverage = a0+a1;
-        if (side) {
-          if (thickness<=0 || section.farSide<=0) break;
-          coverage = int(coverage*section.farSide*min(1.0f,thickness));
-        }
-        float x = cx-tankLeft + bettaFacing*(center+(side ? -cheek : cheek));
-        int left = int(floorf(x));
-        int rightWeight = int(coverage*(x-left)+0.5f);
-        for (int i=0; i<2; ++i) {
-          int col = left+i;
-          int w = i ? rightWeight : coverage-rightWeight;
-          if (col<0 || col>=tankSize || !w) continue;
-          auto& pixel = row[col];
-          // Newer sections are nearer the viewer. Limit accumulated opacity.
-          if (pixel.weight+w>768) {
-            pixel.r >>= 1;
-            pixel.g >>= 1;
-            pixel.b >>= 1;
-            pixel.weight >>= 1;
-          }
-          pixel.add(color,w);
-        }
-      }
-    }
-    for (int i=0;i<tankSize;++i) {
-      if (!row[i].weight) continue;
-      int x = tankLeft+i;
-      uint16_t water = row[i].weight<256 ? s.readPixel(x,py) : 0;
-      s.drawPixel(x,py,row[i].resolve(water));
-    }
-  }
+static void updateEcosystem(float dt) {
+  updateBetta(dt);
+  updatePlants(dt);
 }
 
 static void drawBetta(TFT_eSprite& s) {
+  drawPlants(s,false);
   drawBettaBody(s);
   drawFood(s);
+  drawPlants(s,true);
 }

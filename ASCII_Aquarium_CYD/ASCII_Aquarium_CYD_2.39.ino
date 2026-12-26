@@ -7635,7 +7635,7 @@ void loop() {
   serviceSettingsPersistence(now);
   serviceAutoFeed(aquariumNowMs);
   if (BETTA_MODE) {
-    updateBetta(dt);
+    updateEcosystem(dt);
   } else {
     updateFlakes(dt);
     updateBubbles(dt);
