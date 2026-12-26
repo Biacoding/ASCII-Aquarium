@@ -4448,12 +4448,24 @@ void startAutoFeedSprinkle(unsigned long now) {
   if (autoFeedSprinkleIntervalMs < 120UL) autoFeedSprinkleIntervalMs = 120UL;
 }
 
+static constexpr bool BETTA_MODE = true;
+// 2.8-inch 4:3 LCD, ~0.178 mm per pixel. Allow clearance around the 40 mm prism.
+static constexpr int tankSize = 216;
+static constexpr int tankLeft = (SCREEN_W - tankSize) / 2;
+static constexpr int tankTop = (SCREEN_H - tankSize) / 2;
+static constexpr int tankRight = tankLeft + tankSize;
+static constexpr int tankBottom = tankTop + tankSize;
+
 void dropNextAutoFeedFlake() {
   float progress = (float)autoFeedSprinkleDropped / (float)(AUTO_FEED_SPRINKLE_COUNT - 1);
   if (!autoFeedSprinkleLeftToRight) progress = 1.0f - progress;
 
   float x = 16.0f + progress * ((float)SCREEN_W - 32.0f) + frand(-5.0f, 5.0f);
   float y = frand(8.0f, 22.0f);
+  if (BETTA_MODE) {
+    spawnFlake(tankLeft + x * tankSize / SCREEN_W, tankTop + y);
+    return;
+  }
   spawnFlake(clampVal(x, 10.0f, (float)SCREEN_W - 10.0f), y);
 }
 
@@ -5252,13 +5264,14 @@ void drawMirroredSmallClock(TFT_eSprite& s, const char* line, int y) {
 }
 
 void drawClock(TFT_eSprite& s) {
-  if (!clockVisible || clockDisplayStyle != CLOCK_STYLE_SMALL_TEXT) return;
+  if (!clockVisible || (!BETTA_MODE && clockDisplayStyle != CLOCK_STYLE_SMALL_TEXT)) return;
   char line[32];
   formatClockDisplay(line, sizeof(line));
   s.setTextSize(1);
   s.setTextDatum(TC_DATUM);
   s.setTextColor(currentSmallClockTextColor());
-  int y = (clockSmallPosition == CLOCK_SMALL_TOP) ? 4 : (SCREEN_H - 18);
+  int inset = BETTA_MODE ? tankTop : 0;
+  int y = (clockSmallPosition == CLOCK_SMALL_TOP) ? inset + 4 : (SCREEN_H - inset - 18);
   if (clockFlipHorizontal) {
     drawMirroredSmallClock(s, line, y);
   } else {
@@ -6248,25 +6261,39 @@ void serviceCaptureAfterDraw(TFT_eSprite& s) {
   saveNextCaptureFrame(s, true, false);
 }
 
+#include "../src/betta.h"
+
 void drawSceneLayers(TFT_eSprite& s, bool captureEnabledForSurface, bool drawBackgroundLayer = true,
                      bool drawCaptureUi = true) {
   float tSec = aquariumTimeSec();
-  if (drawBackgroundLayer) {
-    drawBackground(s, tSec);
+  if (BETTA_MODE) {
+    if (drawBackgroundLayer) drawPlantedTank(s, tSec);
+    else clearRenderSurface(s);
+    drawBetta(s);
   } else {
-    clearRenderSurface(s);
+    if (drawBackgroundLayer) {
+      drawBackground(s, tSec);
+    } else {
+      clearRenderSurface(s);
+    }
+    drawAsciiClockBackground(s);
+    drawSnail(s);
+    drawSeaweed(s, tSec);
+    drawBubbles(s);
+    drawFlakes(s);
+    drawFish(s);
+    drawJellyfish(s);
+    if (SQUID_ENABLED) drawSquid(s);
+    drawOctopus(s);
+    drawSeahorse(s);
   }
-  drawAsciiClockBackground(s);
-  drawSnail(s);
-  drawSeaweed(s, tSec);
-  drawBubbles(s);
-  drawFlakes(s);
-  drawFish(s);
-  drawJellyfish(s);
-  if (SQUID_ENABLED) drawSquid(s);
-  drawOctopus(s);
-  drawSeahorse(s);
   drawClock(s);
+  if (BETTA_MODE) {
+    drawBettaMenu(s);
+    if (captureEnabledForSurface) serviceCaptureAfterDraw(s);
+    if (drawCaptureUi) drawCaptureToast(s);
+    return;
+  }
   drawHud(s);
   drawSettingsPanel(s);
   drawEventsPanel(s);
@@ -6986,6 +7013,11 @@ void processTouch() {
   lastTouchMs = millis();
   if (wakeLightScheduleFromTouch(lastTouchMs)) return;
 
+  if (BETTA_MODE) {
+    handleBettaTap(x, y);
+    return;
+  }
+
   // Top-left: HUD toggle. Once the HUD is visible, keep this limited to the D
   // button so adjacent debug buttons have their own touch zones.
   bool debugToggleHit = hudVisible
@@ -7596,15 +7628,19 @@ void loop() {
   serviceWifi(now);
   serviceSettingsPersistence(now);
   serviceAutoFeed(aquariumNowMs);
-  updateFlakes(dt);
-  updateBubbles(dt);
-  updateFish(dt);
-  updateOctopus(aquariumNowMs, dt);
-  updateSeahorse(aquariumNowMs, dt);
-  updateSnail(aquariumNowMs, dt);
-  updateJellyfish(aquariumNowMs, dt);
-  if (SQUID_ENABLED) updateSquid(aquariumNowMs, dt);
-  if (fishAvoidanceEnabled()) keepVisitorsSeparated();
+  if (BETTA_MODE) {
+    updateBetta(dt);
+  } else {
+    updateFlakes(dt);
+    updateBubbles(dt);
+    updateFish(dt);
+    updateOctopus(aquariumNowMs, dt);
+    updateSeahorse(aquariumNowMs, dt);
+    updateSnail(aquariumNowMs, dt);
+    updateJellyfish(aquariumNowMs, dt);
+    if (SQUID_ENABLED) updateSquid(aquariumNowMs, dt);
+    if (fishAvoidanceEnabled()) keepVisitorsSeparated();
+  }
   renderFrame();
 
   frameCount++;
