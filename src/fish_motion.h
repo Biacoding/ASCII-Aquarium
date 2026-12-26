@@ -18,7 +18,7 @@ static void beginBettaTurn(const Flake* food) {
   turnRise = clampVal(bettaY+clampVal(rise,-19.0f,19.0f),tankTop+49.0f,tankBottom-49.0f)-bettaY;
   float clearance = bettaFacing>0 ? tankRight-bettaX : bettaX-tankLeft;
   // Match the arc's initial tangent to the actual incoming speed.
-  turnAdvance = min(clearance-60.0f, glideSpeed*turnDuration/float(PI));
+  turnAdvance = min(max(0.0f,clearance-53.0f), glideSpeed*turnDuration/float(PI));
   glideSpeed = turnAdvance*float(PI)/turnDuration;
 }
 
@@ -37,9 +37,12 @@ static void poseFish(float dt, float pitch) {
   tailPitch += (trunkPitch-tailPitch)*dt*3;
 }
 
+#include "fish_behavior.h"
+
 static void updateBetta(float dt) {
   float t = aquariumTimeSec();
   advanceFood(dt,t);
+  updatePearls(dt,t);
   waterForce = currentAt(bettaX,bettaY,t);
   if (trackedFood<0 || !flakes[trackedFood].active || flakes[trackedFood].resting)
     trackedFood = choosePellet(bettaX,bettaY,bettaFacing);
@@ -63,19 +66,15 @@ static void updateBetta(float dt) {
     poseFish(dt,0);
     return;
   }
-  float reach = 58*bodyScale;
-  float minX = tankLeft+reach+2, maxX = tankRight-reach-2;
   if (!target) {
-    float drift = 109+16*sinf(t*0.55f)+5*sinf(t*1.24f)-bettaY;
-    poseFish(dt,clampVal(drift*0.023f,-0.36f,0.36f));
-    verticalSpeed += (trunkPitch*35-verticalSpeed)*dt*4;
-    bettaY += verticalSpeed*dt;
-    bettaX += bettaFacing*dt*cruiseSpeed[bettaSpeed];
-    if ((bettaFacing>0 && bettaX>=maxX-12) || (bettaFacing<0 && bettaX<=minX+12))
-      beginBettaTurn(nullptr);
+    idleSwim(dt,t);
     return;
   }
-
+  activityTime = 0;
+  depth += (0-depth)*dt*2;
+  bodyScale = 0.83f-0.14f*depth;
+  float reach = 58*bodyScale;
+  float minX = tankLeft+reach+2, maxX = tankRight-reach-2;
   MouthPoint before = mouthPosition();
   float eta = min(0.75f,hypotf(target->x-before.x,target->y-before.y)/65);
   float goalX = target->x+target->vx*eta;

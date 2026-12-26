@@ -76,11 +76,11 @@ static void drawPlantedTank(TFT_eSprite& s, float t) {
       s.drawPixel(tankLeft+x, y, plantedPixels[row][clampVal(x+shift,0,tankSize-1)]);
   }
   if (!bettaBubbles) return;
-  for (int i=0; i<7; ++i) {
-    int x = tankLeft + 25 + (i*71)%162 + int(4*sinf(t*0.65f+i));
-    int y = tankBottom-20-int(fmodf(i*73+t*(7+i%4),tankSize-26));
-    if (i%3==0) s.drawRoundRect(x,y,4,4,2,RGB565(50,115,110));
-    s.drawPixel(x+1,y,RGB565(185,230,211));
+  for (const auto& b: pearls) {
+    if (b.speed<=0) continue;
+    int x=int(b.x), y=int(b.y);
+    if (b.speed>20) s.drawRoundRect(x-1,y-1,4,4,2,RGB565(65,134,138));
+    s.drawPixel(x,y-1,RGB565(195,242,239));
   }
 }
 
