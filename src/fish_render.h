@@ -3,6 +3,7 @@
 // heading, so the head can already face back while the tail is still trailing.
 struct BettaSection {
   float x, lift, flutter, depth, finSweep, farSide;
+  float invVertical, normalX;
 };
 
 // One scanline of fractional pixel coverage. A fish moving less than a pixel
@@ -36,29 +37,36 @@ static void drawBettaBody(TFT_eSprite& s) {
   const float pectoral = 0.13f*sinf(finPhase*2.4f);
   const float gill = 0.75f*sinf(finPhase*1.7f+feedingPause*8);
   float upper = 0, lower = 0;
-  float offset = 0;
+  float offset = 0, elevation = 0;
   for (int u=0; u<120; ++u) {
     float along = (u-60)/60.0f;
     float tail = max(0.0f,(92-u)/92.0f);
     // Ease the bend in and out so the fins don't snap at the two tangents.
     float angle = PI*(phase + bend*bend*along*0.25f);
-    offset += bend>0 ? bodyScale*cosf(angle) : bodyScale;
+    SpineAxis axis = spineAxis(u);
+    float yaw = bend>0 ? cosf(angle) : 1.0f;
+    offset += bodyScale*axis.x*yaw;
+    elevation += axis.y;
+    spine[u].invVertical = 1.0f/axis.x;
+    spine[u].normalX = -bodyScale*axis.y*yaw;
     spine[u].x = offset;
     spine[u].depth = bend>0 ? sinf(angle) : 0;
     if (angle>PI/2) spine[u].depth *= -1;
     // Reveal the far cheek only while the snout is facing the viewer.
     spine[u].farSide = clampVal((fabsf(spine[u].depth)-0.78f)/0.20f,0.0f,1.0f);
     spine[u].finSweep = bend*bend*tail*tail*10.0f;
-    float tilt = u>=60 ? trunkPitch+(headPitch-trunkPitch)*min(1.0f,(u-60)/48.0f)
-                       : trunkPitch+(tailPitch-trunkPitch)*(60-u)/60.0f;
-    spine[u].lift = tilt*(u-60) + tail*tail*(sinf(finPhase-tail*4.6f)*3.6f+waterForce)
-                  + bend*bend*along*turnRise*0.27f;
-    upper = min(upper,spine[u].lift);
-    lower = max(lower,spine[u].lift);
+    float caudal = max(0.0f, (60-u)/60.0f);
+    spine[u].lift = elevation + caudal*caudal*(sinf(finPhase-tail*4.6f)*3.6f+waterForce);
     spine[u].flutter = tail*sinf(finPhase*1.35f-u*0.105f)*2.5f;
   }
   const float pivot = spine[60].x;
-  for (auto& section : spine) section.x -= pivot;
+  const float pivotY = spine[60].lift;
+  for (auto& section : spine) {
+    section.x -= pivot;
+    section.lift -= pivotY;
+    upper = min(upper,section.lift);
+    lower = max(lower,section.lift);
+  }
 
   static BettaSample row[tankSize];
   int top = max(tankTop,int(cy+(upper-46)*bodyScale));
@@ -74,7 +82,9 @@ static void drawBettaBody(TFT_eSprite& s) {
     const float curl = bend>0 ? sinf(y*0.098f+phase*PI) : 0;
     for (int u=0; u<120; ++u) {
       const auto& section = spine[u];
-      float localY = (y-section.lift-edge*section.flutter)*(1+0.22f*bend*bend*edge);
+      // Solve the scanline intersection along the normal of this link.
+      float normal = (y-section.lift)*section.invVertical;
+      float localY = (normal-edge*section.flutter)*(1+0.22f*bend*bend*edge);
       float v = 40+localY;
       if (v<=-1 || v>=80) continue;
       if (u>=80 && u<=97 && v>34 && v<48)
@@ -100,7 +110,7 @@ static void drawBettaBody(TFT_eSprite& s) {
         float radius2 = 1-longitudinal*longitudinal-vertical*vertical;
         if (radius2>0) thickness = 9.0f*sqrtf(radius2)*fabsf(section.depth);
       }
-      float center = section.x + section.finSweep*curl;
+      float center = section.x + normal*section.normalX + section.finSweep*curl;
       float cheek = section.depth>=0 ? -thickness : thickness;
       for (int side=0; side<2; ++side) {
         int coverage = a0+a1;

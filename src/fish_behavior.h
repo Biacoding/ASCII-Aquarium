@@ -63,7 +63,6 @@ static void idleSwim(float dt, float t) {
   bool inspect = activity==Activity::Inspect;
   float targetDepth = activity==Activity::Explore ? 1.0f : 0.0f;
   depth += (targetDepth-depth)*dt*1.8f;
-  bodyScale = 0.83f-0.14f*depth;
   float level = goalLevel + 7*sinf(t*0.66f) + 2*sinf(t*1.51f);
   float pace = 0.86f + 0.28f*sinf(t*1.45f);
   if (activity==Activity::Hover) pace=0.05f;
@@ -96,7 +95,7 @@ static void idleSwim(float dt, float t) {
   float desired = cruiseSpeed[bettaSpeed]*pace*(0.58f+0.42f*approach);
   glideSpeed += (desired-glideSpeed)*dt*3;
   float pitch = clampVal((level-bettaY)*0.021f,-0.43f,0.43f);
-  if (surface) pitch = -0.66f;
+  if (surface) pitch = -0.77f;
   if (inspect && bettaY>level-10) pitch = 0.36f;
   poseFish(dt,pitch);
   float drift = clampVal((level-bettaY)*1.75f,-29.0f,29.0f);

@@ -24,17 +24,40 @@ static void beginBettaTurn(const Flake* food) {
 
 static int trackedFood = -1;
 static float headPitch = 0, trunkPitch = 0, tailPitch = 0;
-static float jaw = 0, bodyScale = 0.83f;
+static float jaw = 0;
+static constexpr float bodyScale = 0.83f;
 static float waterForce = 0;
 
+// Unit tangents are shared by the renderer and bite detection. Pitch changes
+// the direction of each link, never its length. Keep the skull rigid.
+struct SpineAxis { float x, y; };
+
+static SpineAxis spineAxis(int u) {
+  float slope = u>=60
+    ? trunkPitch+(headPitch-trunkPitch)*min(1.0f,(u-60)/36.0f)
+    : trunkPitch+(tailPitch-trunkPitch)*(60-u)/60.0f;
+  float horizontal = 1.0f/sqrtf(1+slope*slope);
+  return {horizontal, slope*horizontal};
+}
+
 static MouthPoint mouthPosition() {
-  return {bettaX + bettaFacing*58*bodyScale, bettaY + (58*headPitch-6)*bodyScale};
+  float x = 0, y = 0;
+  for (int u=61; u<=118; ++u) {
+    SpineAxis axis = spineAxis(u);
+    x += axis.x;
+    y += axis.y;
+  }
+  SpineAxis head = spineAxis(118);
+  return {bettaX + bettaFacing*(x+6*head.y)*bodyScale,
+          bettaY + (y-6*head.x)*bodyScale};
 }
 
 static void poseFish(float dt, float pitch) {
-  headPitch += (pitch-headPitch)*dt*8;
+  headPitch += clampVal((pitch-headPitch)*6.0f,-1.65f,1.65f)*dt;
   trunkPitch += (headPitch-trunkPitch)*dt*5;
   tailPitch += (trunkPitch-tailPitch)*dt*3;
+  trunkPitch = clampVal(trunkPitch,headPitch-0.29f,headPitch+0.29f);
+  tailPitch = clampVal(tailPitch,trunkPitch-0.34f,trunkPitch+0.34f);
 }
 
 #include "fish_behavior.h"
@@ -71,8 +94,7 @@ static void updateBetta(float dt) {
     return;
   }
   activityTime = 0;
-  depth += (0-depth)*dt*2;
-  bodyScale = 0.83f-0.14f*depth;
+  depth += (0-depth)*dt*1.2f;
   float reach = 58*bodyScale;
   float minX = tankLeft+reach+2, maxX = tankRight-reach-2;
   MouthPoint before = mouthPosition();
@@ -89,10 +111,14 @@ static void updateBetta(float dt) {
   if (goalY<tankTop+44) pitch = min(pitch,(goalY-tankTop-44+5)/reach);
   if (goalY>tankBottom-44) pitch = max(pitch,(goalY-tankBottom+44+5)/reach);
   poseFish(dt,clampVal(pitch,-0.77f,0.77f));
-  float dx = goalX-before.x;
+  MouthPoint posed = mouthPosition();
+  float nose = (posed.x-bettaX)*bettaFacing;
+  if (bettaFacing>0) maxX = tankRight-nose-2;
+  else minX = tankLeft+nose+2;
+  float dx = goalX-posed.x;
   glideSpeed += (min(65.0f,fabsf(dx)*5)-glideSpeed)*dt*7;
   bettaX = clampVal(bettaX+clampVal(dx,-glideSpeed*dt,glideSpeed*dt),minX,maxX);
-  float residual = dy-(58*trunkPitch-6)*bodyScale;
+  float residual = goalY-posed.y;
   verticalSpeed += (clampVal(residual*5,-56.0f,56.0f)-verticalSpeed)*dt*5;
   bettaY = clampVal(bettaY+verticalSpeed*dt,tankTop+44.0f,tankBottom-44.0f);
   MouthPoint after = mouthPosition();

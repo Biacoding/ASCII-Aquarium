@@ -8,6 +8,20 @@ static int turns = 0;
 static bool activities[7], shrimpActions[6];
 static bool bubblesSeen, depthSeen;
 
+static void checkPitchGeometry() {
+    // At a uniform pitch, the mouth is a rigid offset from the spine pivot.
+    for (int facing=-1; facing<=1; facing+=2) {
+        bettaFacing = facing;
+        for (int n=-77; n<=77; ++n) {
+            headPitch = trunkPitch = tailPitch = n/100.0f;
+            MouthPoint point = mouthPosition();
+            float distance = hypotf(point.x-bettaX,point.y-bettaY);
+            assert(fabsf(distance-bodyScale*hypotf(58,6))<0.001f);
+        }
+    }
+    headPitch = trunkPitch = tailPitch = 0;
+}
+
 static void tick() {
     int previousFacing = bettaFacing;
     ticks += 33;
@@ -32,6 +46,7 @@ static void tick() {
 
 int main() {
     setup();
+    checkPitchGeometry();
     randomSeed(73);
     pointer = {-1,0};
     handleBettaTap(5,5);
